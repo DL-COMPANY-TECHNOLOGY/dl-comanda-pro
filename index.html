@@ -241,7 +241,7 @@ html[data-theme="light"] .prod{background:linear-gradient(160deg,#fff,#fbf8ee)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .acts{display:flex;gap:8px;margin-top:8px}.acts .btn{flex:1}
 .seg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0 12px}
-.seg.s3{grid-template-columns:repeat(3,1fr)}
+.seg.s3{grid-template-columns:repeat(3,1fr)}.seg.s4{grid-template-columns:repeat(4,1fr)}.seg.s4 button{padding-left:2px;padding-right:2px;font-size:12px}
 .seg button{padding:12px 6px;border-radius:14px;border:1px solid var(--line2);background:rgba(255,255,255,.03);font-weight:800;color:var(--muted);font-size:14px}
 .seg button.on{border-color:var(--gold);background:var(--goldSoft);color:var(--ink);box-shadow:var(--glow)}
 .bigtot{display:flex;justify-content:space-between;align-items:baseline;margin:14px 0 6px}
@@ -778,8 +778,14 @@ const wakeWanted=()=>LS.get("dc_wake",st.rol==="cocina"&&enCocina());
 function showLogin(on){$("#login").classList.toggle("on",on);document.body.classList.toggle("locked",on);}
 function loginPanel(name){["loginForm","empForm","pinForm","newForm"].forEach(id=>$("#"+id).hidden=id!==name);
   document.querySelectorAll("[data-lt]").forEach(x=>x.classList.toggle("on",(x.dataset.lt==="in"&&name==="loginForm")||(x.dataset.lt==="emp"&&["empForm","pinForm"].includes(name))||(x.dataset.lt==="new"&&name==="newForm")));
-  if(name==="newForm")newFormT=Date.now();}
+  if(name==="newForm"){newFormT=Date.now();visita("verCrear");}}
 function loginMsg(m){$("#lMsg").textContent=m||"";$("#lMsg").hidden=!m;}
+/* ---------- contador de visitas (mismo esquema en todas las apps de DL COMPANY) ---------- */
+const VIS_APP="comanda",VIS_ADS=/[?&](utm_source|registro|signup|fbclid)/i.test(location.search);
+function visita(ev,porDia){
+  try{if(localStorage.getItem("dl_notrack")==="1")return;const d=new Date(Date.now()-5*3600e3).toISOString().slice(0,10),k="dlv_"+ev+(porDia?"_"+d:""),S=porDia?localStorage:sessionStorage;if(S.getItem(k))return;S.setItem(k,"1");
+    if(!CFG.SUPABASE_URL)return;fetch(CFG.SUPABASE_URL+"/rest/v1/rpc/anotar_visita",{method:"POST",keepalive:true,headers:{apikey:CFG.SUPABASE_ANON_KEY,Authorization:"Bearer "+CFG.SUPABASE_ANON_KEY,"Content-Type":"application/json"},body:JSON.stringify({p_app:VIS_APP,p_evento:ev})}).catch(()=>{});}catch(e){}
+}
 let newFormT=Date.now(),empOk=null;
 (function(){const e=LS.get("dc_emp",null);if(e){$("#eNom").value=e.nombre||"";$("#eNit").value=e.nit||"";$("#pUsr").value=e.usr||"";}const m=LS.get("dc_email","");if(m)$("#lEmail").value=m;
   if(e&&e.nombre&&!m)loginPanel("empForm");})();
@@ -819,6 +825,7 @@ $("#newForm").addEventListener("submit",async e=>{
   if(pass.length<6){err.textContent="La contraseña debe tener mínimo 6 caracteres.";return;}
   if($("#nWeb").value||Date.now()-newFormT<2500){err.textContent="Revisa los datos e intenta de nuevo.";newFormT=Date.now();return;}
   if(!$("#nAcepto").checked){err.textContent="Debes aceptar los Términos y la Política de privacidad.";return;}
+  visita("intento");
   b.disabled=true;b.textContent="Creando tu cuenta…";
   try{
     const ok=await sb.rpc("nit_disponible",{p_nit:nit});
@@ -827,6 +834,7 @@ $("#newForm").addEventListener("submit",async e=>{
     const {data,error}=await sb.auth.signUp({email:mail,password:pass,options:{data:{negocio:nom,nit},emailRedirectTo:location.origin+location.pathname}});
     if(error){const m=String(error.message||"");
       err.textContent=/already|registered|exists/i.test(m)?"Ese correo ya tiene una cuenta. Ingresa en 👑 Dueño.":/NIT_REGISTRADO|Database error/i.test(m)?"Ese NIT ya está registrado.":/rate|limit|seconds/i.test(m)?"Demasiados intentos. Espera un momento.":errMsg(error);return;}
+    visita("cuenta");
     LS.set("dc_email",mail);$("#lEmail").value=mail;$("#nPass").value="";
     if(data&&data.session)toast("🎉 ¡Bienvenido a DL COMANDA PRO!");
     else{loginPanel("loginForm");loginMsg("✅ Cuenta creada. Te enviamos un correo a "+mail+" para confirmarla. Después ingresa aquí.");}
@@ -896,7 +904,7 @@ async function boot(){
     {const pm=await sb.rpc("mis_permisos");st.perm=new Set(!pm.error&&Array.isArray(pm.data)?pm.data:rol==="dueno"?["mesero","cocina","bar","caja"]:rol==="mesero"?["mesero"]:["cocina","bar","caja"]);}
     st.usuario=rol==="dueno"?"Dueño":(LS.get("dc_usr_"+st.user.id,null)||ROL_TXT[rol]);
     st.superadmin=false;
-    await Promise.all([loadMesas(),loadProductos(),loadPedidos(true),loadCobros(),loadCaja(),loadPlan(),loadQrs(),rol==="dueno"&&!st.user.is_anonymous?sb.rpc("es_superadmin").then(r=>{st.superadmin=r.data===true;}).catch(()=>{}):null]);
+    await Promise.all([loadMesas(),loadProductos(),loadPedidos(true),loadCobros(),loadCaja(),loadPlan(),loadQrs(),rol==="dueno"&&!st.user.is_anonymous?sb.rpc("es_superadmin").then(r=>{st.superadmin=r.data===true;if(st.superadmin){try{localStorage.setItem("dl_notrack","1");}catch(e){}}else if(!DEMO)visita("activos",true);}).catch(()=>{}):(!DEMO?visita("activos",true):null)]);
     st.ready=true;
     showLogin(false);buildTabs();
     const v=LS.get("dc_view_"+rol,null);go(misTabs().some(t=>t[0]===v)?v:misTabs()[0][0]);
@@ -981,17 +989,17 @@ function planSheet(motivo,recom){
   openSheet(`<h3>${motivo?"🔒 "+esc(motivo):"Planes DL COMANDA PRO"}</h3>
     <p class="hint">${st.rol==="dueno"?"Escoge el plan que mejor le sirva a tu restaurante. Lo activamos por WhatsApp en minutos.":"Pídele al dueño del restaurante que active un plan."}${enPrueba()?` Estás en tu <b>${pruebaNom()}</b>: te ${diasPrueba()===1?"queda":"quedan"} ${diasTxt(diasPrueba())}.`:""}</p>
     ${LANZ?`<div class="lanz"><b>🚀 LANZAMIENTO · 50% OFF</b><span>Por el estreno de DL COMANDA PRO, todos los planes a mitad de precio.</span></div>`:""}${fxNote()}
-    ${st.rol==="dueno"?`<div class="card cdbox"><div style="font-weight:800;margin:0 0 6px">🔑 ¿Ya pagaste? Activa tu código</div>
-      <div class="inrow"><input id="cdIn" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="DLC-PRO-1M-XXXX-XXXX"><button class="btn gold" type="button" id="cdGo">Activar</button></div>
+    ${st.rol==="dueno"?`<div class="card cdbox"><div style="font-weight:800;margin:0 0 6px">🎟️ ¿Ya pagaste? Activar membresía</div>
+      <div class="inrow"><input id="cdIn" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXXX-XXXXXX"><button class="btn gold" type="button" id="cdGo">Activar</button></div>
       <p class="hint" style="margin:6px 0 0">El plan se activa al instante. Si renuevas el mismo plan, el tiempo se suma al que te queda.</p></div>`:""}
     <div class="planes">
       ${card("gratis",0,L(1,"🎁 <b>3 días de Premium gratis</b> al registrarte")+L(1,"Mesero → cocina en vivo")+L(1,"5 mesas · 20 productos")+L(1,"2 usuarios (1 mesero + 1 cocina)")+L(1,"15 pedidos al día")+L(1,"Propina preguntada y cobro simple")+L(1,"Ventas solo de hoy")+L(0,"Avisos con la app cerrada")+L(0,"Imprimir comandas y cuentas")+L(0,"Dividir cuenta · Caja y cierre")+L(0,"Excel · cambiar mesas"))}
       ${card("pro",PRECIOS.pro,L(1,"🎁 <b>7 días de Premium gratis</b> al activarlo")+L(1,"Todo lo del plan Gratis")+L(1,"8 mesas · 80 productos")+L(1,"4 usuarios")+L(1,"50 pedidos al día")+L(1,"🔔 Avisos con la app cerrada")+L(1,"🖨️ Imprimir comandas, cuentas y recibos")+L(1,"➗ Dividir cuenta y pago mixto")+L(1,"💰 Caja con conteo de billetes y cierre")+L(1,"Excel · cambiar y juntar mesas · 90 días de historial")+L(0,"Estaciones cocina / bar")+L(0,"Stock y código de barras"))}
       ${card("premium",PRECIOS.premium,L(1,"<b>Toda la app al 100%</b>")+L(1,"Mesas, productos y usuarios ilimitados")+L(1,"🍳🍹 Estaciones cocina y bar")+L(1,"📦 Stock y lector de código de barras")+L(1,"Historial ilimitado")+L(1,"Todo lo del plan Pro")+L(1,"⭐ Soporte prioritario por WhatsApp y sugerencias de mejora"))}
     </div>
-    <p class="hint" style="text-align:center"><b>¿Cómo pagar?</b> Toca el plan que quieres, escríbenos por WhatsApp, paga por Nequi o transferencia y te enviamos tu <b>código de activación</b>. Lo escribes aquí arriba y listo.<br>Pago anual: <b>14 meses por el precio de 12</b>. Precios en pesos colombianos.</p>
+    <p class="hint" style="text-align:center"><b>💳 ¿Cómo pagas desde Colombia?</b> Por <b>Nequi</b> o <b>llave Bre-B</b> (desde cualquier banco). Toca el plan que quieres, nos escribes por WhatsApp, te enviamos los datos de pago y apenas nos mandas el comprobante te enviamos tu <b>código de activación</b>. Lo escribes aquí arriba en <b>Activar membresía</b> y listo.<br>Pago anual: <b>14 meses por el precio de 12</b>. Precios en pesos colombianos.</p>
     <button class="btn ghost wide" data-x>Cerrar</button>`,s2=>{s2.querySelector("[data-x]").onclick=closeSheet;
-      const go=s2.querySelector("#cdGo");if(go)go.onclick=async()=>{const inp=s2.querySelector("#cdIn"),cod=inp.value.trim().toUpperCase().replace(/\s+/g,"");
+      const go=s2.querySelector("#cdGo");if(go)go.onclick=async()=>{const inp=s2.querySelector("#cdIn");let cod=inp.value.trim().toUpperCase().replace(/\s+/g,"");if(/^[A-Z0-9]{11}$/.test(cod))cod=cod.slice(0,5)+"-"+cod.slice(5);
         if(cod.length<12){toast("Escribe el código completo");inp.focus();return;}
         go.disabled=true;go.textContent="…";
         try{const r=await rpc("canjear_codigo",{p_codigo:cod});await loadPlan();render();closeSheet();
@@ -2273,14 +2281,33 @@ const DUR=[[1,"1 mes"],[3,"3 meses"],[6,"6 meses"],[ANUAL_MESES,"Anual · 14 mes
 const durMes=m=>m===ANUAL_MESES?"1 año (14 meses)":m===1?"1 mes":m+" meses";
 const valorCod=(plan,m)=>m===ANUAL_MESES?precioAnual(plan):PRECIOS[plan]*m;
 const fechaC=d=>d?new Date(String(d).length<=10?d+"T12:00:00":d).toLocaleDateString("es-CO",{timeZone:"America/Bogota",day:"numeric",month:"short",year:"numeric"}):"";
-function msgCodigo(c,plan,m){return `¡Hola! 👋 Gracias por tu pago.\n\nTu código de activación de *DL COMANDA PRO* es:\n\n*${c}*\n\nPlan ${plan==="premium"?"⭐":"🚀"} *${PLAN_TXT[plan]}* por ${durMes(m)}.${plan==="pro"?"\n🎁 Si es tu primera vez en Pro, recibes 7 días de Premium gratis.":""}\n\nCómo activarlo:\n1. Abre la app y entra con tu cuenta de dueño.\n2. Ve a *Admin* → *Mejorar plan* (o toca tu plan).\n3. Pega el código en "Activa tu código" y toca *Activar*.\n\nCualquier duda, aquí estamos. — DL COMPANY -TECHNOLOGY-`;}
+/* ---------- reporte de visitas (mismo esquema en todas las apps de DL COMPANY) ---------- */
+const VIS_EV=["visitas","anuncio","verCrear","intento","cuenta","activos"];
+async function visitasHTML(){
+  const r=await sb.rpc("visitas_resumen",{p_app:VIS_APP,p_dias:14});
+  if(r.error)return '<div class="empty">No se pudieron cargar las visitas.</div>';
+  const by={},tot={};VIS_EV.forEach(k=>tot[k]=0);
+  (r.data||[]).forEach(x=>{(by[x.dia]=by[x.dia]||{})[x.evento]=x.n;if(x.evento in tot)tot[x.evento]+=x.n;});
+  const pct=(a,b)=>b?Math.round(a*100/b)+"%":"—",dias=Object.keys(by).sort().reverse();
+  const tile=(n,t,s)=>`<div style="background:rgba(127,127,127,.08);border-radius:12px;padding:9px 6px;text-align:center"><b style="display:block;font-size:19px">${n}</b><span style="display:block;font-size:11.5px;font-weight:700;line-height:1.2">${t}</span><small style="color:var(--muted);font-size:10.5px">${s}</small></div>`;
+  const fd=d=>new Date(d+"T12:00").toLocaleDateString("es-CO",{weekday:"short",day:"numeric",month:"short"});
+  return `<p class="hint">Últimos 14 días. Tus propias visitas como administrador no se cuentan.</p>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:0 0 10px">
+      ${tile(tot.visitas,"Abrieron la app",tot.anuncio+" desde anuncios")}${tile(tot.verCrear,"Vieron \"Crear cuenta\"",pct(tot.verCrear,tot.visitas)+" de las visitas")}${tile(tot.intento,"Tocaron \"Crear cuenta\"",pct(tot.intento,tot.visitas)+" de las visitas")}
+      ${tile(tot.cuenta,"Cuentas creadas",pct(tot.cuenta,tot.visitas)+" de las visitas")}${tile(tot.activos,"Usuarios activos","suma de días")}${tile(pct(tot.cuenta,tot.intento),"Registro exitoso","de quienes lo intentaron")}
+    </div>
+    ${dias.length?`<div class="card" style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr style="color:var(--muted);font-size:10.5px"><th style="text-align:left;padding:5px">Día</th><th>Visitas</th><th>Anuncio</th><th>Vieron</th><th>Tocaron</th><th>Cuentas</th><th>Activos</th></tr></thead><tbody>
+      ${dias.map(d=>{const x=by[d],n=k=>x[k]||0;return `<tr style="border-top:1px solid var(--line2)"><td style="padding:6px 5px">${fd(d)}</td><td style="text-align:center">${n("visitas")}</td><td style="text-align:center">${n("anuncio")}</td><td style="text-align:center">${n("verCrear")}</td><td style="text-align:center">${n("intento")}</td><td style="text-align:center"><b>${n("cuenta")}</b></td><td style="text-align:center">${n("activos")}</td></tr>`;}).join("")}
+    </tbody></table></div>`:'<div class="empty">Aún no hay visitas registradas. Empiezan a contarse desde hoy.</div>'}`;
+}
+function msgCodigo(c,plan,m){return `¡Listo! ✅ Recibí tu pago, muchas gracias 🙌\n\nTu plan ${plan==="premium"?"⭐":"🚀"} *${PLAN_TXT[plan].toUpperCase()}* de *DL COMANDA PRO* ya está listo 🎉 Este es tu código de activación:\n\n*${c}*\n\n👉 Abre la app con tu cuenta de dueño, ve a *Admin → Mejorar plan* y escribe el código en *Activar membresía*. Tu plan queda activo por ${durMes(m)}.${plan==="pro"?"\n🎁 Si es tu primera vez en Pro, recibes 7 días de Premium gratis.":""}\n\nSi no ves el cambio, cierra y vuelve a abrir la app.\n\nGracias por confiar en nosotros 💚\n*DL COMPANY -TECHNOLOGY-*`;}
 async function panelDL(tab){
   if(!st.superadmin)return;tab=tab||"gen";
   let gen={plan:"pro",meses:1,cant:1,nota:"",res:null},cods=null,emps=null,q="";
   const draw=async()=>{
     const s=$("#sheet");
     const T=`<div class="grab"></div><h3>🛠️ Panel DL COMPANY</h3>
-      <div class="seg s3" id="dlT" style="margin:0 0 12px"><button type="button" data-t="gen" class="${tab==="gen"?"on":""}">🔑 Generar</button><button type="button" data-t="cod" class="${tab==="cod"?"on":""}">📋 Códigos</button><button type="button" data-t="emp" class="${tab==="emp"?"on":""}">👥 Clientes</button></div>`;
+      <div class="seg s4" id="dlT" style="margin:0 0 12px"><button type="button" data-t="gen" class="${tab==="gen"?"on":""}">🔑 Generar</button><button type="button" data-t="cod" class="${tab==="cod"?"on":""}">📋 Códigos</button><button type="button" data-t="emp" class="${tab==="emp"?"on":""}">👥 Clientes</button><button type="button" data-t="vis" class="${tab==="vis"?"on":""}">📈 Visitas</button></div>`;
     let B="";
     if(tab==="gen"){
       B=`<div class="fld"><span>Plan</span></div><div class="seg" id="gP" style="margin:0 0 12px">${["pro","premium"].map(k=>`<button type="button" data-p="${k}" class="${gen.plan===k?"on":""}">${k==="pro"?"🚀":"⭐"} ${PLAN_TXT[k]}</button>`).join("")}</div>
@@ -2290,6 +2317,8 @@ async function panelDL(tab){
         <p class="hint">Valor a cobrar: <b>${money(valorCod(gen.plan,gen.meses))}</b> por código (${PLAN_TXT[gen.plan]} · ${durMes(gen.meses)}${LANZ?", precio de lanzamiento":""}).</p>
         <button class="btn gold wide" type="button" id="gGo">Generar ${gen.cant>1?gen.cant+" códigos":"código"}</button>
         ${gen.res?`<div class="sec" style="margin-top:14px"><h2>✅ Listos para enviar</h2></div><div class="card">${gen.res.map(c=>`<div class="row"><div class="grow"><div class="t" style="font:800 13.5px ui-monospace,monospace">${c}</div><div class="sub">${PLAN_TXT[gen.plan]} · ${durMes(gen.meses)}</div></div><button class="btn sm" data-cp="${c}">Copiar</button><button class="btn sm gold" data-wa="${c}" data-pl="${gen.plan}" data-m="${gen.meses}">📲</button></div>`).join("")}</div>`:""}`;
+    }else if(tab==="vis"){
+      B=await visitasHTML();
     }else if(tab==="cod"){
       if(!cods){try{cods=await rpc("listar_codigos",{p_limite:300})||[];}catch(e){cods=[];toast(errMsg(e));}}
       const ql=q.toLowerCase(),L=cods.filter(c=>!ql||c.codigo.toLowerCase().includes(ql)||(c.nota||"").toLowerCase().includes(ql)||(c.usado_nombre||"").toLowerCase().includes(ql));
@@ -2597,6 +2626,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-install]")
 if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js").catch(()=>{});
 
 /* arranque */
+if(DEMO)visita("demo");else{visita("visitas");if(VIS_ADS)visita("anuncio");}
 if(sb){
   sb.auth.onAuthStateChange((ev,session)=>{
     if(ev==="PASSWORD_RECOVERY"){setTimeout(newPasswordSheet,300);}
@@ -2606,7 +2636,7 @@ if(sb){
     if(st.linking)return;
     if(ev==="SIGNED_OUT"){teardown();showLogin(true);return;}
     if((ev==="SIGNED_IN"||ev==="INITIAL_SESSION")&&(uid!==prev||!st.ready))setTimeout(boot,0);
-    if(ev==="INITIAL_SESSION"&&!session)showLogin(true);
+    if(ev==="INITIAL_SESSION"&&!session){showLogin(true);if(VIS_ADS&&!DEMO)loginPanel("newForm");}
   });
 }else{showLogin(true);loginMsg("La app no está conectada a la nube (config.js).");}
 window.__dc=st;
