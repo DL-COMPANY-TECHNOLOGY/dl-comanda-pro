@@ -2415,7 +2415,7 @@ if(VOZ.ok){elegirVoz();try{speechSynthesis.addEventListener("voiceschanged",eleg
 const limpioVoz=x=>String(x||"").replace(/<li>/g,". ").replace(/<[^>]+>/g," ").replace(/&nbsp;/g," ").replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu,"").replace(/[›‹·•→]/g,", ").replace(/\$([\d.]+)/g,"$1 pesos").replace(/\s+/g," ").replace(/\s+([,.;:])/g,"$1").replace(/([.,])\s*[.,]+/g,"$1").trim();
 function callar(){VOZ.tok++;clearTimeout(VOZ.t);if(VOZ.bar)VOZ.bar.style.transition="none";if(VOZ.ok)try{speechSynthesis.cancel();}catch(e){}const b=document.querySelector("#tour .tvoz");if(b)b.classList.remove("hab");}
 function leer(s,i,last){
-  if(!VOZ.ok||!VOZ.on||!TOUR)return;callar();const tok=VOZ.tok;
+  if(!TOUR)return;if(!VOZ.ok||!VOZ.on){sinVoz(i,last);return;}callar();const tok=VOZ.tok;
   const tt=limpioVoz(s.t),texto=tt+(/[.!?:]$/.test(tt)?" ":". ")+limpioVoz(s.p+(s.lista?"<li>"+s.lista.join("<li>"):""));
   const u=new SpeechSynthesisUtterance(texto);u.lang=VOZ.voz?VOZ.voz.lang:"es-CO";if(VOZ.voz)u.voice=VOZ.voz;u.rate=1.02;
   const est=Math.max(2500,texto.split(/\s+/).length*400+1200),btn=document.querySelector("#tour .tvoz"),bar=VOZ.bar=document.querySelector("#tour .tbar i");let empezo=false;
@@ -2424,10 +2424,21 @@ function leer(s,i,last){
     if(bar){bar.style.transition="none";bar.style.width="0";void bar.offsetWidth;bar.style.transition=`width ${est}ms linear`;bar.style.width="100%";}
     clearTimeout(VOZ.t);VOZ.t=setTimeout(()=>{if(tok===VOZ.tok){try{if(!speechSynthesis.speaking)avanzar();}catch(e){}}},est+4000);};
   u.onend=()=>{if(empezo)avanzar();};
-  u.onerror=()=>{if(btn)btn.classList.remove("hab");};
+  u.onerror=e=>{if(btn)btn.classList.remove("hab");if(tok===VOZ.tok&&!empezo){if(e&&e.error==="not-allowed")VOZ.bloq=true;sinVoz(i,last);}};
   try{speechSynthesis.speak(u);}catch(e){return;}
-  setTimeout(()=>{if(tok===VOZ.tok&&!empezo){const b=document.querySelector("#tour .tbar");if(b)b.remove();}},1800);
+  setTimeout(()=>{if(tok===VOZ.tok&&!empezo){VOZ.bloq=true;sinVoz(i,last);}},1800);
 }
+// Sin voz (silenciada, sin permiso del celular o sin voces): la guía igual avanza sola, al ritmo de lectura
+function sinVoz(i,last){
+  callar();const tok=VOZ.tok;if(last||!TOUR)return;
+  const tip=document.querySelector("#tour .ttip"),w=((tip&&tip.textContent)||"").trim().split(/\s+/).length;
+  const est=Math.max(4000,w*280+1500),bar=VOZ.bar=document.querySelector("#tour .tbar i");
+  if(bar){bar.style.transition="none";bar.style.width="0";void bar.offsetWidth;bar.style.transition="width "+est+"ms linear";bar.style.width="100%";}
+  VOZ.t=setTimeout(()=>{if(tok===VOZ.tok&&TOUR&&TOUR.i===i)showStep(i+1,1);},est);
+}
+// El celular solo deja hablar después de un toque: al primer toque se lee el paso actual
+document.addEventListener("pointerdown",()=>{if(!VOZ.bloq||!TOUR)return;VOZ.bloq=false;const i=TOUR.i,n=TOUR.steps.length;setTimeout(()=>{if(TOUR&&TOUR.i===i)leer(TOUR.steps[i],i,i===n-1);},60);},true);
+
 let TOUR=null,tourT=null;
 const tourOn=()=>$("#tour").classList.contains("on");
 const tkey=r=>"dc_tour_"+r+"_"+((st.user&&st.user.id)||"local");
@@ -2557,7 +2568,7 @@ async function showStep(i,dir){
   tip.className="ttip"+(el?"":" center");
   tip.innerHTML=`${VOZ.ok?`<button class="tvoz" type="button" data-tv aria-label="${VOZ.on?"Silenciar la guía":"Activar la voz"}">${VOZ.on?"🔊":"🔇"}</button>`:""}<div class="tstep">Guía · ${i+1} de ${n}</div>${s.big?`<div class="tbig">${s.big}</div>`:""}<h4>${s.t}</h4>${s.price?`<div class="tprice">${s.price}</div>`:""}<p>${s.p}</p>${s.lista?`<ul>${s.lista.map(x=>`<li>${x}</li>`).join("")}</ul>`:""}
     <div class="tacts">${last?"":`<button class="tskip" type="button" data-ts>Saltar guía</button>`}${i>0?`<button class="tb" type="button" data-tp>‹</button>`:""}<button class="tb tn" type="button" data-tn>${last?(s.fin||"Terminar"):(i===0?"Empezar ›":"Siguiente ›")}</button></div>
-    <div class="tdots">${steps.map((_,j)=>`<i class="${j===i?"on":""}"></i>`).join("")}</div>${VOZ.ok&&VOZ.on&&!last?`<div class="tbar"><i></i></div>`:""}`;
+    <div class="tdots">${steps.map((_,j)=>`<i class="${j===i?"on":""}"></i>`).join("")}</div>${!last?`<div class="tbar"><i></i></div>`:""}`;
   tip.querySelector("[data-tn]").onclick=()=>{callar();last?endTour(false):showStep(i+1,1);};
   const tp=tip.querySelector("[data-tp]");if(tp)tp.onclick=()=>{callar();showStep(i-1,-1);};
   const ts=tip.querySelector("[data-ts]");if(ts)ts.onclick=()=>endTour(true);
