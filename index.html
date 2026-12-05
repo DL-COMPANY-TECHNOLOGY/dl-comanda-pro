@@ -2665,11 +2665,55 @@ if(sb){
     if(ev==="INITIAL_SESSION"&&!session){showLogin(true);if(VIS_ADS&&!DEMO)loginPanel("newForm");}
   });
 }else{showLogin(true);loginMsg("La app no está conectada a la nube (config.js).");}
+/* ---------- ARIA: arranque guiado del dueño (primeros pasos y resumen del día) ---------- */
+{
+  const ir=(v,id)=>()=>{if(st.view!==v)go(v);setTimeout(()=>{const b=id&&$(id);if(b){b.scrollIntoView({block:"center"});b.click();}},250);};
+  const ver=(v,id)=>()=>{if(st.view!==v)go(v);setTimeout(()=>{const b=id&&$(id);if(b)b.scrollIntoView({block:"center",behavior:"smooth"});},250);};
+  const clave=k=>"dl_arr_comanda_"+k+"_"+((st.empresa&&st.empresa.id)||"x");
+  const marca=k=>{try{localStorage.setItem(clave(k),"1");}catch(e){}};
+  const tiene=k=>{try{return localStorage.getItem(clave(k))==="1";}catch(e){return false;}};
+  window.DL_ARRANQUE=function(){
+    if(DEMO||!st.ready||st.rol!=="dueno"||!st.empresa||$("#login").classList.contains("on")||tourOn())return null;
+    const peds=[...st.ped.values()].filter(p=>p.estado!=="cancelado");
+    if(peds.length)marca("pedido");
+    if((st.cobros||[]).length||peds.some(p=>p.pagado))marca("cobro");
+    if((st.personal||[]).length)marca("personal");
+    const prods=(st.productos||[]).filter(p=>p.activo!==false);
+    const pasos=[
+      {id:"menu",t:"Arma tu menú con precios",hecho:prods.length>=5,irTexto:"Agregar un plato",ir:ir("admin","#aProdNew"),
+        ayuda:"En *Admin → Menú* toca *+ Producto*: nombre, precio y categoría (entradas, platos, bebidas…). Así el mesero no se equivoca de precio y la cuenta sale sola."+(prods.length&&prods.length<5?"\n\nVas con *"+prods.length+"* de 5.":"")},
+      {id:"mesas",t:"Revisa tus mesas",hecho:tiene("mesas")||st.mesas.length!==10||st.mesas.some(m=>!/^(Mesa \d+|Barra|Para llevar)$/.test(m.nombre)||m.activa===false),irTexto:"Ver mis mesas",ir:()=>{marca("mesas");ver("admin","#aMesaNew")();},
+        ayuda:"En *Admin → Mesas* deja las mesas que de verdad tienes, con su nombre (Mesa 1, Terraza, Barra…). Con eso ves en vivo cuáles están libres, en cocina o pidiendo la cuenta."},
+      {id:"personal",t:"Crea el usuario de tu mesero y tu cocina",hecho:tiene("personal"),irTexto:"Crear usuario",ir:ir("admin","#aPerNew"),
+        ayuda:"En *Admin → Personal* toca *+* y crea a cada mesero y a la cocina con su *PIN*. Luego les mandas el acceso por WhatsApp con *📲 Enviar datos de acceso*. Cada uno ve solo lo suyo."},
+      {id:"pedido",t:"Toma tu primer pedido",hecho:tiene("pedido"),irTexto:"Ir a las mesas",ir:ver("mesas"),
+        ayuda:"Toca una mesa, elige los platos (con notas como *sin cebolla*) y envía. La cocina lo recibe *al instante* y avisa cuando está listo. Haz una prueba tú mismo."},
+      {id:"cobro",t:"Cobra tu primera cuenta",hecho:tiene("cobro"),irTexto:"Ir a cuentas",ir:ver("cuentas"),
+        ayuda:"En *Cuentas* toca la mesa y cobra: efectivo, QR o pago mixto, con propina y vueltas. Si quieres, divides la cuenta. Todo queda en *Ventas* para cuadrar la caja al final."}
+    ];
+    let resumen=null;
+    if(prods.length){
+      const hoy=today(),cob=st.cobros||[],tot=cob.reduce((a,c)=>a+(+c.total||0),0),l=[];
+      const pedHoy=peds.filter(p=>p.fecha===hoy);
+      if(cob.length){l.push("💰 Hoy llevas *"+money(tot)+"* cobrados en *"+cob.length+"* cuenta(s)");l.push("🧾 Ticket promedio: *"+money(Math.round(tot/cob.length))+"*");}
+      else l.push("💰 Todavía no hay cuentas cobradas hoy.");
+      if(pedHoy.length)l.push("🍽️ *"+pedHoy.length+"* pedido(s) tomados hoy");
+      const est=mesasAct().map(m=>estadoMesa(m)),ocup=est.filter(e=>e.k!=="libre"),porCobrar=ocup.reduce((a,e)=>a+(e.tot||0),0);
+      const enCoc=est.filter(e=>e.k==="cocina").length,cuenta=est.filter(e=>e.k==="cuenta").length;
+      if(ocup.length)l.push("🪑 *"+ocup.length+"* mesa(s) ocupada(s) con *"+money(porCobrar)+"* por cobrar"+(enCoc?" · "+enCoc+" en cocina":"")+(cuenta?" · "+cuenta+" pidiendo la cuenta":""));
+      else l.push("🪑 Todas las mesas libres en este momento.");
+      const acciones=[{t:"📈 Ver ventas del día",ir:ver("ventas")}];
+      if(ocup.length)acciones.unshift({t:"🧾 Ir a cuentas",ir:ver("cuentas")});
+      resumen={texto:l.join("\n"),acciones};
+    }
+    return {titulo:"Tu restaurante listo en 5 pasos",que:"restaurante",pasos,resumen};
+  };
+}
 window.__dc=st;
 })();
 </script>
 <!-- Asistente automático DL COMPANY: responde al instante los botones de WhatsApp -->
 <script>window.DL_CHAT_APP='comanda';</script>
-<script src="https://dl-company-technology.github.io/chat/dl-chat.js?v=2" async></script>
+<script src="https://dl-company-technology.github.io/chat/dl-chat.js?v=3" async></script>
 </body>
 </html>
